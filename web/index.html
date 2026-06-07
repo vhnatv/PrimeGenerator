@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WASM Prime Generator</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
+      h1 { font-size: 1.4rem; }
+      .row { display: flex; gap: .5rem; align-items: center; margin: 1rem 0; }
+      input { padding: .4rem; width: 12rem; }
+      button { padding: .4rem .9rem; cursor: pointer; }
+      button:disabled { cursor: default; opacity: .5; }
+      progress { width: 100%; height: 1.2rem; }
+      #status { color: #555; min-height: 1.2em; }
+      #result { font-weight: 600; }
+      .hint { color: #888; font-size: .85rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Prime Generator (C++ / WASM)</h1>
+    <p class="hint">Finds all primes below the limit on a background C++ thread — the page stays responsive.</p>
+
+    <div class="row">
+      <label>Limit: <input id="limit" type="number" min="0" value="1000000" /></label>
+      <button id="start">Start</button>
+      <button id="cancel" disabled>Cancel</button>
+    </div>
+
+    <progress id="bar" value="0" max="100"></progress>
+    <p id="status">Loading WASM module…</p>
+    <p id="result"></p>
+
+    <script type="module">
+      import { PrimeService } from "./prime-service.js";
+
+      const $ = (id) => document.getElementById(id);
+      const bar = $("bar"), statusEl = $("status"), resultEl = $("result");
+      const startBtn = $("start"), cancelBtn = $("cancel"), limitEl = $("limit");
+
+      let svc;
+      try {
+        svc = await PrimeService.create();
+        statusEl.textContent = "Ready.";
+        startBtn.disabled = false;
+      } catch (err) {
+        statusEl.textContent =
+          "Failed to load WASM. The page must be served cross-origin-isolated " +
+          "(COOP/COEP) — run `node serve.js`. Details: " + err;
+        throw err;
+      }
+
+      startBtn.addEventListener("click", async () => {
+        const limit = Number(limitEl.value);
+        startBtn.disabled = true;
+        cancelBtn.disabled = false;
+        resultEl.textContent = "";
+        statusEl.textContent = "Computing…";
+        const t0 = performance.now();
+        try {
+          const { count, status } = await svc.start(limit, {
+            onProgress: (p) => { bar.value = p; statusEl.textContent = `Computing… ${p}%`; },
+          });
+          const ms = Math.round(performance.now() - t0);
+          if (status === "cancelled") {
+            statusEl.textContent = `Cancelled at ${bar.value}%.`;
+          } else {
+            statusEl.textContent = `Done in ${ms} ms.`;
+            resultEl.textContent = `${count.toLocaleString()} primes below ${limit.toLocaleString()}.`;
+          }
+        } catch (err) {
+          statusEl.textContent = "Error: " + err.message;
+        } finally {
+          startBtn.disabled = false;
+          cancelBtn.disabled = true;
+        }
+      });
+
+      cancelBtn.addEventListener("click", () => svc.cancel());
+    </script>
+  </body>
+</html>

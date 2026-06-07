@@ -1,0 +1,13 @@
+/build/
+/build-debug/
+/build-vs/
+/build-native/
+/build-node/
+/.tools/
+/web/prime.js
+/web/prime.wasm
+/web/prime.worker.js
+/web/prime.worker.mjs
+/emsdk/
+/.vs/
+/out/
